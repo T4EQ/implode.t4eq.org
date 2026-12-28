@@ -1,0 +1,47 @@
+name: Build and Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Package artifacts
+        run: |
+          cd dist
+          zip -r "../implode-${GITHUB_SHA::7}.zip" .
+          cd ..
+          tar -czf "implode-${GITHUB_SHA::7}.tar.gz" -C dist .
+          ls -la implode-*.zip implode-*.tar.gz
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="main-${GITHUB_SHA::7}"
+          # Replace any existing release/tag for this commit (e.g. on re-runs)
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" \
+            "implode-${GITHUB_SHA::7}.zip" \
+            "implode-${GITHUB_SHA::7}.tar.gz" \
+            --target "$GITHUB_SHA" \
+            --title "Implode build ${GITHUB_SHA::7}" \
+            --notes "Automated build of commit ${GITHUB_SHA:0:40} pushed to main." \
+            --latest
